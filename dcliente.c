@@ -5,6 +5,7 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <errno.h>
 #include "documento.h"
 #include "mensagem.h"
 #include "utils/utils.h"
@@ -12,10 +13,16 @@
 
 int main (int argc, char* argv[]){
     
-    mkfifo("pipes/pipe", 0666);
-    int fd_write = open("pipes/pipe", O_WRONLY);
-    if(fd_write < 0){
-        perror("Erro a abrir pipe escrita");
+    int fd_write;
+
+    if (mkfifo("pipes/pipe", 0666) == -1 && errno != EEXIST) {
+        perror("Erro ao criar FIFO");
+        return 1;
+    }
+
+    fd_write = open("pipes/pipe", O_WRONLY);
+    if (fd_write < 0) {
+        perror("Erro a abrir pipe para escrita");
         return 1;
     }
 
@@ -57,12 +64,80 @@ int main (int argc, char* argv[]){
         close(fd_read);
         break;
     }
+
+    case CMD_C: {
+            if (argc < 3) {
+                fprintf(stderr, "Uso: %s -c <id>\n", argv[0]);
+                return 1;
+            }
+
+            HEADER h;
+
+            h.tipo = CMD_C;
+            h.data_size = strlen(argv[2]) + 1;
+
+            write(fd_write, &h, sizeof(HEADER));
+            write(fd_write, argv[2], h.data_size);
+
+            close(fd_write);
+
+            int fd_read = open("pipes/pipe", O_RDONLY);
+            if (fd_read < 0) {
+                perror("Erro ao abrir pipe para leitura");
+                return 1;
+            }
+
+            DOC doc = create_doc();
+            if (read(fd_read, doc, size()) < 0) {
+                perror("Erro ao ler resposta do servidor");
+            }
+
+            if (get_id(doc) == -1){
+                printf ("Documento nao existe\n");
+            }
+            else {
+            printf("Titulo: %s\n", get_titulo(doc));
+            printf("Autor: %s\n", get_autores(doc));
+            printf("Ano: %s\n", get_ano(doc));
+            printf("Path: %s\n", get_path(doc));
+            printf("Id: %d\n", get_id(doc));
+            }
+            
+            close(fd_read);
+            free_doc(doc);
+            break;
+        }
+    
+    case CMD_D: {
+            if (argc < 3) {
+                fprintf(stderr, "Uso: %s -d <id>\n", argv[0]);
+                return 1;
+            }
+            HEADER h;
+
+            h.tipo = CMD_D;
+            h.data_size = strlen(argv[2]) + 1;
+
+            write(fd_write, &h, sizeof(HEADER));
+            write(fd_write, argv[2], h.data_size);
+
+            close(fd_write);
+            break;
+        }
+
+    case CMD_F:{
+        HEADER h;
+
+        h.tipo = CMD_F;
+        h.data_size = 0;
+        write(fd_write, &h, sizeof(HEADER));
+        break;
+    }
     
     default:
         break;
     }
     
     
-    unlink("pipes/pipe");
     return 1;
 }

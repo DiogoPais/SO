@@ -75,10 +75,6 @@ int get_id (DOC doc){
 }
 
 void free_doc (DOC doc){
-    free(doc->titulo);
-    free(doc->autores);
-    free(doc->path);
-    free(doc->ano);
     free(doc);
 }
 
@@ -98,4 +94,16 @@ DOC construir_doc (char** fields){
     set_id(doc, id);
 
     return doc;
+}
+
+DOC clone (DOC doc){
+    DOC clone = create_doc();
+    set_titulo(clone, get_titulo(doc));
+    set_autores(clone, get_autores(doc));
+    set_path(clone, get_path(doc));
+    set_ano(clone, get_ano(doc));
+    set_id(clone, get_id(doc));
+
+    return clone;
+
 }

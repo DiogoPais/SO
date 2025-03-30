@@ -16,5 +16,6 @@ char* get_ano(DOC doc);
 int get_id (DOC doc);
 void free_doc (DOC doc);
 DOC construir_doc (char** fields);
+DOC clone (DOC doc);
 
 #endif
