@@ -148,7 +148,7 @@ int main (int argc, char** argv){
             }
             case CMD_F: {
                 running = 0;
-                unlink("pipes/pipe");
+                
                 break;
             }
 
@@ -158,7 +158,7 @@ int main (int argc, char** argv){
 
         free(buffer);
     }
-
+    unlink("pipes/pipe");
     tabela_destroy();
     return 0;
 }
