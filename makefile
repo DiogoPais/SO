@@ -13,7 +13,7 @@ OBJS_COMMON = obj/documento.o obj/utils.o obj/tabela.o
 all: folders dserver dclient
 
 folders:
-	@mkdir -p src include obj tmp
+	@mkdir -p src include obj tmp bin
 
 dserver: dserver
 dclient: dclient
@@ -42,5 +42,6 @@ obj/tabela.o: $(SRC_DIR)/tabela.c
 clean:
 	rm -f obj/* tmp/* 
 	rmdir obj/ tmp/ 
+	rm -rf bin/*
 	rm dserver
 	rm dclient

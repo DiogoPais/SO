@@ -125,6 +125,26 @@ int main (int argc, char* argv[]){
             break;
         }
 
+    case CMD_L:{
+        HEADER h;
+        char buffer[512];
+        snprintf(buffer, sizeof(buffer), "%s|%s", argv[2], argv[3]);
+        h.tipo = CMD_L;
+        h.data_size = strlen(buffer) + 1;
+
+        write(fd_write, &h, sizeof(HEADER));
+        write(fd_write, buffer, h.data_size);
+
+        int fd_read = open ("pipes/pipe", O_RDONLY);
+
+        char buffer2[32];
+        read(fd_read,buffer2, sizeof(buffer2));
+
+        printf ("Número de linhas com a palavra %s: %s", argv[3], buffer2);
+
+        break;
+    }
+
     case CMD_F:{
         HEADER h;
 
