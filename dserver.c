@@ -38,14 +38,16 @@ int main (int argc, char** argv){
                 char* fields[4];
                 int i = 0;
                 char* token = strtok(buffer, "|");
-
+                char fifoname[100];
+                snprintf(fifoname, sizeof(fifoname), "pipes/%s",h.pid);
+                
                 while (token && i < 4)
                     fields[i++] = strdup(token), token = strtok(NULL, "|");
 
                 DOC doc = construir_doc(fields);
                 int id = tabela_add(doc);
 
-                int fd_write = open("pipes/pipe", O_WRONLY);
+                int fd_write = open(fifoname, O_WRONLY);
                 write(fd_write, doc, size());
                 close(fd_write);
 
@@ -56,11 +58,12 @@ int main (int argc, char** argv){
             case CMD_C: {
                 int id = atoi(buffer);
 
-                printf("%d\n", id);
-
                 DOC doc = tabela_get(id);
 
-                int fd_write = open("pipes/pipe", O_WRONLY); 
+                char fifoname[100];
+                snprintf(fifoname, sizeof(fifoname), "pipes/%s",h.pid);
+                
+                int fd_write = open(fifoname, O_WRONLY); 
 
                 if (doc == NULL){
                     DOC vazio = create_doc();
@@ -96,13 +99,15 @@ int main (int argc, char** argv){
                 char *fields[2];
                 int i = 0;
                 char* token = strtok(buffer, "|");
+                char fifoname[100];
+                snprintf(fifoname, sizeof(fifoname), "pipes/%s",h.pid);
 
                 while (token && i < 2)
                     fields[i++] = strdup(token), token = strtok(NULL, "|");
                 
                 DOC doc = tabela_get(atoi(fields[0]));
 
-                char* buffer2[] = {"grep", "-c", fields[1], get_path(doc), NULL};
+                char* buffer2[] = {"grep", "-i", "-c", fields[1], get_path(doc), NULL};
 
                 pid_t pid;
 
@@ -122,11 +127,13 @@ int main (int argc, char** argv){
                     int status;
 
                     waitpid(pid,&status,0);
-
+                    int fd_write = open (fifoname, O_WRONLY);
                     if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
-                        perror("grep falhou ou não encontrou nenhuma ocorrência.\n");
+                        char buf[2] = {'0', '\0'};
+                        write(fd_write, buf, 2);
+                        close(fd_write);
                         close(pipefd[0]);
-                        break; 
+                        break;
                     }
 
                     char buffer3[32];
@@ -134,15 +141,14 @@ int main (int argc, char** argv){
                     int lidos = read(pipefd[0], buffer3, sizeof(buffer3) - 1);
 
                     buffer3[lidos] = '\0';
-
+                    
                     close(pipefd[0]);
-
-                    int fd_write = open ("pipes/pipe", O_WRONLY);
 
                     write(fd_write, buffer3, lidos+1);
 
                     close(fd_write);
                 }
+                
                 break;
                 
             }

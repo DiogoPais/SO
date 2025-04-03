@@ -14,6 +14,7 @@ typedef enum {
 typedef struct {
     int tipo;
     int data_size;
+    char pid[20];
 } HEADER;
 
 #endif

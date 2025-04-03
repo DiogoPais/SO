@@ -14,8 +14,18 @@
 int main (int argc, char* argv[]){
     
     int fd_write;
+    pid_t pid = getpid();
+    char pid_str[20];
+    snprintf(pid_str, sizeof(pid_str), "%d", pid);
 
     if (mkfifo("pipes/pipe", 0666) == -1 && errno != EEXIST) {
+        perror("Erro ao criar FIFO");
+        return 1;
+    }
+
+    char fifoname[100];
+    snprintf(fifoname, sizeof(fifoname), "pipes/%s",pid_str);
+    if (mkfifo(fifoname, 0666) == -1 && errno != EEXIST) {
         perror("Erro ao criar FIFO");
         return 1;
     }
@@ -39,14 +49,14 @@ int main (int argc, char* argv[]){
 
         h.tipo = CMD_A;
         h.data_size = strlen(buffer) + 1;
-
+        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
         write(fd_write, &h, sizeof(HEADER));
         write(fd_write, buffer, h.data_size);
 
         close(fd_write);
 
         DOC doc = create_doc();
-        int fd_read = open("pipes/pipe", O_RDONLY);
+        int fd_read = open(fifoname, O_RDONLY);
         if(fd_read < 0){
             perror("Erro a abrir pipe leitura");
             return 1;
@@ -75,13 +85,13 @@ int main (int argc, char* argv[]){
 
             h.tipo = CMD_C;
             h.data_size = strlen(argv[2]) + 1;
-
+            snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
             write(fd_write, &h, sizeof(HEADER));
             write(fd_write, argv[2], h.data_size);
 
             close(fd_write);
 
-            int fd_read = open("pipes/pipe", O_RDONLY);
+            int fd_read = open(fifoname, O_RDONLY);
             if (fd_read < 0) {
                 perror("Erro ao abrir pipe para leitura");
                 return 1;
@@ -117,7 +127,7 @@ int main (int argc, char* argv[]){
 
             h.tipo = CMD_D;
             h.data_size = strlen(argv[2]) + 1;
-
+            snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
             write(fd_write, &h, sizeof(HEADER));
             write(fd_write, argv[2], h.data_size);
 
@@ -131,16 +141,20 @@ int main (int argc, char* argv[]){
         snprintf(buffer, sizeof(buffer), "%s|%s", argv[2], argv[3]);
         h.tipo = CMD_L;
         h.data_size = strlen(buffer) + 1;
-
+        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
         write(fd_write, &h, sizeof(HEADER));
         write(fd_write, buffer, h.data_size);
 
-        int fd_read = open ("pipes/pipe", O_RDONLY);
+        close (fd_write);
+
+        int fd_read = open (fifoname, O_RDONLY);
 
         char buffer2[32];
         read(fd_read,buffer2, sizeof(buffer2));
 
-        printf ("Número de linhas com a palavra %s: %s", argv[3], buffer2);
+        printf ("Número de linhas com a palavra %s: %s\n", argv[3], buffer2);
+
+        close (fd_read);
 
         break;
     }
@@ -150,6 +164,7 @@ int main (int argc, char* argv[]){
 
         h.tipo = CMD_F;
         h.data_size = 0;
+        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
         write(fd_write, &h, sizeof(HEADER));
         break;
     }
@@ -157,6 +172,8 @@ int main (int argc, char* argv[]){
     default:
         break;
     }
+
+    unlink(fifoname);
     
     
     return 1;
