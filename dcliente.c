@@ -158,6 +158,51 @@ int main (int argc, char* argv[]){
 
         break;
     }
+    case CMD_S: {
+        if (argc < 3) {
+            fprintf(stderr, "Uso: %s -s <keyword>\n", argv[0]);
+            return 1;
+        }
+
+        // Criar FIFO do cliente
+        char fifo_cliente[100];
+        snprintf(fifo_cliente, sizeof(fifo_cliente), "pipes/%s", pid_str);
+        mkfifo(fifo_cliente, 0666);
+
+
+        // Construir o HEADER
+        HEADER h;
+        h.tipo = CMD_S;
+        h.data_size = strlen(argv[2]) + 1;
+        snprintf(h.pid, sizeof(h.pid), "%d", getpid());
+
+        // Enviar pedido para o servidor
+        write(fd_write, &h, sizeof(HEADER));
+        write(fd_write, argv[2], h.data_size);
+        close(fd_write);
+
+        // Abrir FIFO do cliente para receber resposta
+        int fd_read = open(fifo_cliente, O_RDONLY);
+        if (fd_read < 0) {
+            perror("Erro ao abrir FIFO do cliente para leitura");
+            unlink(fifo_cliente);
+            return 1;
+        }
+
+        char buffer[512];
+        int n = read(fd_read, buffer, sizeof(buffer) - 1);
+        if (n >= 0) {
+            buffer[n] = '\0';
+            printf("Documentos que contêm a palavra '%s':\n%s\n", argv[2], buffer);
+        } else {
+            perror("Erro ao ler do FIFO do cliente");
+        }
+
+        close(fd_read);
+        unlink(fifo_cliente); // limpar FIFO
+
+        break;
+    }
 
     case CMD_F:{
         HEADER h;

@@ -45,3 +45,27 @@ DOC tabela_get(int id) {
 int tabela_remove(int id) {
     return g_hash_table_remove(bd, &id); // retorna TRUE (1) se removeu
 }
+
+DOC tabela_get_by_filename(const char* filename) {
+    GList* values = g_hash_table_get_values(bd);
+    for (GList* l = values; l != NULL; l = l->next) {
+        DOC doc = (DOC) l->data;
+        const char* path = get_path(doc);
+
+        if (path != NULL) {
+            const char* file = strrchr(path, '/');
+            file = file ? file + 1 : path;
+
+            char* dot = strchr(file, '.');
+            if (dot) {
+                size_t len = dot - file;
+                if (strncmp(file, filename, len) == 0 && filename[len] == '\0') {
+                    g_list_free(values);
+                    return clone(doc);
+                }
+            }
+        }
+    }
+    g_list_free(values);
+    return NULL;
+}
