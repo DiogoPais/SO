@@ -158,6 +158,75 @@ int main (int argc, char* argv[]){
 
         break;
     }
+    case CMD_S: {
+        if (argc < 3) {
+            fprintf(stderr, "Uso: %s -s <keyword>\n", argv[0]);
+            return 1;
+        }
+
+        char fifo_cliente[100];
+        snprintf(fifo_cliente, sizeof(fifo_cliente), "pipes/%s", pid_str);
+        mkfifo(fifo_cliente, 0666);
+
+        // Construir o HEADER corretamente
+        HEADER h;
+        h.tipo = CMD_S;
+        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
+        
+        char dados[128];
+        if (argc == 4)
+            snprintf(dados, sizeof(dados), "%s|%s", argv[2], argv[3]);
+        else
+            snprintf(dados, sizeof(dados), "%s", argv[2]);
+
+        h.data_size = strlen(dados) + 1;
+
+        write(fd_write, &h, sizeof(HEADER));
+        write(fd_write, dados, h.data_size); // Envia os dados corretamente
+        close(fd_write);
+
+        // Abrir FIFO do cliente para receber resposta
+        int fd_read = open(fifo_cliente, O_RDONLY);
+        if (fd_read < 0) {
+            perror("Erro ao abrir FIFO do cliente para leitura");
+            unlink(fifo_cliente);
+            return 1;
+        }
+
+        char buffer[512];
+        int n = read(fd_read, buffer, sizeof(buffer) - 1);
+        if (n >= 0) {
+            buffer[n] = '\0';
+
+            char output[1024];
+            int len = 0;
+
+            len += snprintf(output + len, sizeof(output) - len, "[");
+
+            // Considerar como separadores espaço, quebra de linha ou tabulação
+            char *token = strtok(buffer, " \n\t");
+            int first = 1;
+
+            while (token) {
+                if (!first) {
+                    len += snprintf(output + len, sizeof(output) - len, ", ");
+                }
+                len += snprintf(output + len, sizeof(output) - len, "%s", token);
+                first = 0;
+                token = strtok(NULL, " \n\t");
+            }
+
+            len += snprintf(output + len, sizeof(output) - len, "]\n");
+
+            write(1, output, len);
+        }
+
+
+        close(fd_read);
+        unlink(fifo_cliente);
+        break;
+    }
+
 
     case CMD_F:{
         HEADER h;

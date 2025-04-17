@@ -150,7 +150,116 @@ int main (int argc, char** argv){
                 }
                 
                 break;
-                
+            }
+            case CMD_S: {
+            char keyword[100];
+            int max_procs = 1;
+
+            // Verifica se foi enviado o segundo argumento (keyword|nproc)
+            char *fields[2];
+            int i = 0;
+            char *token = strtok(buffer, "|");
+            while (token && i < 2)
+                fields[i++] = token, token = strtok(NULL, "|");
+
+            snprintf(keyword, sizeof(keyword), "%s", fields[0]);
+            if (i == 2)
+                max_procs = atoi(fields[1]);
+
+            DIR *dir;
+            struct dirent *entry;
+            char ids[1024] = {0};
+
+            dir = opendir(".");
+            if (dir == NULL) {
+                perror("Erro ao abrir diretório");
+                break;
+            }
+
+            int active_children = 0;
+            int pipefds[256][2];
+            pid_t pids[256];
+            int file_count = 0;
+
+            while ((entry = readdir(dir)) != NULL) {
+                if (entry->d_type != DT_REG) continue;
+                if (strlen(entry->d_name) < 5) continue;
+
+                const char *suffix = entry->d_name + strlen(entry->d_name) - 4;
+                if (strcmp(suffix, ".txt") != 0) continue;
+
+                if (pipe(pipefds[file_count]) == -1) {
+                    perror("pipe");
+                    continue;
+                }
+
+                pid_t pid = fork();
+                if (pid == 0) { // Filho
+                    close(pipefds[file_count][0]);
+                    dup2(pipefds[file_count][1], STDOUT_FILENO);
+                    close(pipefds[file_count][1]);
+
+                    execlp("grep", "grep", "-l", keyword, entry->d_name, NULL);
+                    perror("execlp grep");
+                    _exit(1);
+                } else if (pid > 0) { // Pai
+                    close(pipefds[file_count][1]);
+                    pids[file_count] = pid;
+                    file_count++;
+
+                    active_children++;
+
+                    if (active_children >= max_procs) {
+                        wait(NULL);
+                        active_children--;
+                    }
+                }
+            }
+
+            closedir(dir);
+
+            // Espera por filhos restantes e processa saída
+            for (int i = 0; i < file_count; i++) {
+                char output[256] = {0};
+                ssize_t n = read(pipefds[i][0], output, sizeof(output) - 1);
+                close(pipefds[i][0]);
+
+                waitpid(pids[i], NULL, 0);
+
+                if (n > 0) {
+                    output[n] = '\0';
+                    char *filename = strrchr(output, '/');
+                    filename = filename ? filename + 1 : output;
+
+                    char nome_base[256];
+                    strncpy(nome_base, filename, sizeof(nome_base));
+                    nome_base[sizeof(nome_base) - 1] = '\0';
+                    char *dot = strrchr(nome_base, '.');
+                    if (dot) *dot = '\0';
+
+                    DOC doc = tabela_get_by_filename(nome_base);
+                    if (doc != NULL) {
+                        char id_str[20];
+                        snprintf(id_str, sizeof(id_str), "%d", get_id(doc));
+                        if (ids[0] != '\0') strcat(ids, " ");
+                        strcat(ids, id_str);
+                    }
+                }
+            }
+
+            // Envia resposta ao cliente
+            char fifoname[100];
+            snprintf(fifoname, sizeof(fifoname), "pipes/%s", h.pid);
+            int fd_write = open(fifoname, O_WRONLY);
+            if (fd_write != -1) {
+                write(fd_write, ids, strlen(ids) + 1);
+                close(fd_write);
+            } else {
+                perror("Erro ao abrir FIFO do cliente");
+            }
+
+            break;
+
             }
             case CMD_F: {
                 running = 0;
@@ -168,3 +277,4 @@ int main (int argc, char** argv){
     tabela_destroy();
     return 0;
 }
+
