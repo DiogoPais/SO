@@ -164,21 +164,25 @@ int main (int argc, char* argv[]){
             return 1;
         }
 
-        // Criar FIFO do cliente
         char fifo_cliente[100];
         snprintf(fifo_cliente, sizeof(fifo_cliente), "pipes/%s", pid_str);
         mkfifo(fifo_cliente, 0666);
 
-
-        // Construir o HEADER
+        // Construir o HEADER corretamente
         HEADER h;
         h.tipo = CMD_S;
-        h.data_size = strlen(argv[2]) + 1;
-        snprintf(h.pid, sizeof(h.pid), "%d", getpid());
+        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
+        
+        char dados[128];
+        if (argc == 4)
+            snprintf(dados, sizeof(dados), "%s|%s", argv[2], argv[3]);
+        else
+            snprintf(dados, sizeof(dados), "%s", argv[2]);
 
-        // Enviar pedido para o servidor
+        h.data_size = strlen(dados) + 1;
+
         write(fd_write, &h, sizeof(HEADER));
-        write(fd_write, argv[2], h.data_size);
+        write(fd_write, dados, h.data_size); // Envia os dados corretamente
         close(fd_write);
 
         // Abrir FIFO do cliente para receber resposta
@@ -193,16 +197,36 @@ int main (int argc, char* argv[]){
         int n = read(fd_read, buffer, sizeof(buffer) - 1);
         if (n >= 0) {
             buffer[n] = '\0';
-            printf("Documentos que contêm a palavra '%s':\n%s\n", argv[2], buffer);
-        } else {
-            perror("Erro ao ler do FIFO do cliente");
+
+            char output[1024];
+            int len = 0;
+
+            len += snprintf(output + len, sizeof(output) - len, "[");
+
+            // Considerar como separadores espaço, quebra de linha ou tabulação
+            char *token = strtok(buffer, " \n\t");
+            int first = 1;
+
+            while (token) {
+                if (!first) {
+                    len += snprintf(output + len, sizeof(output) - len, ", ");
+                }
+                len += snprintf(output + len, sizeof(output) - len, "%s", token);
+                first = 0;
+                token = strtok(NULL, " \n\t");
+            }
+
+            len += snprintf(output + len, sizeof(output) - len, "]\n");
+
+            write(1, output, len);
         }
 
-        close(fd_read);
-        unlink(fifo_cliente); // limpar FIFO
 
+        close(fd_read);
+        unlink(fifo_cliente);
         break;
     }
+
 
     case CMD_F:{
         HEADER h;
