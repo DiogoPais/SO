@@ -4,18 +4,24 @@
 #include <unistd.h>
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/types.h>
 #include "documento.h"
 #include "mensagem.h"
 #include "tabela.h"
 
-
 int main (int argc, char** argv){
     int running = 1;
 
-    tabela_init();
+    tabela_init(atoi(argv[2]));
 
-    while (running) {
+    if (mkfifo("pipes/pipe", 0666) == -1 && errno != EEXIST) {
+        perror("Erro ao criar FIFO");
+        return 1;
+    }
+    
+
+    while (running == 1) {
         int fd_read = open("pipes/pipe", O_RDONLY);
         if (fd_read == -1) {
             perror("Erro ao abrir o FIFO para leitura");
@@ -28,9 +34,12 @@ int main (int argc, char** argv){
             continue;
         }
 
-        char* buffer = malloc(h.data_size);
-        int read_size = read(fd_read, buffer, h.data_size);
-        buffer[read_size] = '\0';
+        char* buffer = NULL;
+        if (h.data_size > 0) {
+            buffer = malloc(h.data_size+1);
+            int read_size = read(fd_read, buffer, h.data_size);
+            buffer[read_size] = '\0';
+        }
         close(fd_read);
 
         switch (h.tipo) {
@@ -44,14 +53,20 @@ int main (int argc, char** argv){
                 while (token && i < 4)
                     fields[i++] = strdup(token), token = strtok(NULL, "|");
 
+                char full_path[64];
+                snprintf(full_path, sizeof(full_path), "%s/%s", argv[1], fields[3]);
+                free(fields[3]);
+                fields[3] = strdup(full_path);
                 DOC doc = construir_doc(fields);
                 int id = tabela_add(doc);
 
                 int fd_write = open(fifoname, O_WRONLY);
                 write(fd_write, doc, size());
                 close(fd_write);
+                for (int j = 0; j < i; j++) {
+                    free(fields[j]);
+                }
 
-                for (int j = 0; j < i; j++) free(fields[j]);
                 break;
             }
 
@@ -96,6 +111,8 @@ int main (int argc, char** argv){
             }
 
             case CMD_L:{
+                int f;
+                if ((f = fork() )== 0 ){
                 char *fields[2];
                 int i = 0;
                 char* token = strtok(buffer, "|");
@@ -148,133 +165,132 @@ int main (int argc, char** argv){
 
                     close(fd_write);
                 }
+                for (int j = 0; j < i; j++) free(fields[j]);
+                exit(0);
+                }
                 
+
                 break;
+            
             }
             case CMD_S: {
-            char keyword[100];
-            int max_procs = 1;
+                int s_res;
+                if ((s_res = fork())== 0){
+                    char fifoname[100];
+                    snprintf(fifoname, sizeof(fifoname), "pipes/%s",h.pid);
+                    
+                    int fd_write = open(fifoname, O_WRONLY);
+                    char* fields[2];
+                    int i = 0;
+                    char* token = strtok(buffer, "|");
+                    
+                    while (token && i < 2)
+                        fields[i++] = strdup(token), token = strtok(NULL, "|");
+                    
+                    int num_procs = atoi(fields[1]);
+                    if (num_procs < 1) num_procs = 1;
 
-            // Verifica se foi enviado o segundo argumento (keyword|nproc)
-            char *fields[2];
-            int i = 0;
-            char *token = strtok(buffer, "|");
-            while (token && i < 2)
-                fields[i++] = token, token = strtok(NULL, "|");
+                    size_t count;
+                    DOC* docs = tabela_iter(&count);
 
-            snprintf(keyword, sizeof(keyword), "%s", fields[0]);
-            if (i == 2)
-                max_procs = atoi(fields[1]);
+                    int docs_per_proc = count / num_procs;
+                    int resto = count % num_procs;
 
-            DIR *dir;
-            struct dirent *entry;
-            char ids[1024] = {0};
+                    int pipes[num_procs][2];
+                    pid_t pids[num_procs];
 
-            dir = opendir(".");
-            if (dir == NULL) {
-                perror("Erro ao abrir diretório");
+                    for(int i = 0; i < num_procs; i++){
+                        pipe(pipes[i]);
+                        if ((pids[i] = fork()) == 0){
+
+                            close(pipes[i][0]);
+                            int inicio = i * docs_per_proc + (i < resto ? i : resto);
+                            int fim = inicio + docs_per_proc + (i < resto ? 1 : 0);
+                            
+                            for (int j = inicio; j < fim; j++){
+                                int grep[2];
+                                pipe(grep);
+                                pid_t pid_grep;
+                                if ((pid_grep = fork()) == 0){
+                                    close(grep[0]);
+                                    dup2(grep[1], STDOUT_FILENO);
+                                    close(grep[1]);
+
+                                    char* buffer2[] = {"grep", "-q", fields[0], get_path(docs[j]), NULL};
+                                    execvp(buffer2[0], buffer2);
+                                    perror("Exec grep falhou");
+                                    exit(1);
+                                    
+                                }
+                                else{
+                                    close(grep[1]);
+                                    int status;
+                                    waitpid(pid_grep, &status, 0);
+                                    
+                                    if (WIFEXITED(status) && WEXITSTATUS(status) == 0){
+                                        char buffer3[64];
+                                        snprintf(buffer3, sizeof(buffer3), "%d ", get_id(docs[j]));
+                                        write(pipes[i][1], buffer3, strlen(buffer3));
+                                }
+                                close(grep[0]);
+                            }
+                                
+                        }
+                            close(pipes[i][1]);
+                            exit(0);
+                        } else{
+                            close(pipes[i][1]);
+                        }
+                        
+                    }
+                    char* resposta = malloc(16384);
+                    resposta[0] = '\0';
+                    for (int i = 0; i < num_procs; i++){
+                        char buffer4[2048];
+                        int lidos;
+                        while ((lidos = read(pipes[i][0], buffer4, 2047)) > 0){
+                            buffer4[lidos] = '\0';
+                            strcat(resposta, buffer4);
+                        }
+                        close(pipes[i][0]);
+                        waitpid(pids[i], NULL, 0);
+                    }
+
+                
+                    if (resposta[0] != '\0'){
+                        resposta[strlen(resposta) - 1] = '\0';
+                    }
+                    write(fd_write, resposta, strlen(resposta));
+
+                    for (int i = 0; i < count; i++){
+                        free_doc(docs[i]);
+                    }
+
+                    free(docs);
+                    close(fd_write);
+                    free(resposta);
+                    exit(0);
+                }
+            
                 break;
             }
-
-            int active_children = 0;
-            int pipefds[256][2];
-            pid_t pids[256];
-            int file_count = 0;
-
-            while ((entry = readdir(dir)) != NULL) {
-                if (entry->d_type != DT_REG) continue;
-                if (strlen(entry->d_name) < 5) continue;
-
-                const char *suffix = entry->d_name + strlen(entry->d_name) - 4;
-                if (strcmp(suffix, ".txt") != 0) continue;
-
-                if (pipe(pipefds[file_count]) == -1) {
-                    perror("pipe");
-                    continue;
-                }
-
-                pid_t pid = fork();
-                if (pid == 0) { // Filho
-                    close(pipefds[file_count][0]);
-                    dup2(pipefds[file_count][1], STDOUT_FILENO);
-                    close(pipefds[file_count][1]);
-
-                    execlp("grep", "grep", "-l", keyword, entry->d_name, NULL);
-                    perror("execlp grep");
-                    _exit(1);
-                } else if (pid > 0) { // Pai
-                    close(pipefds[file_count][1]);
-                    pids[file_count] = pid;
-                    file_count++;
-
-                    active_children++;
-
-                    if (active_children >= max_procs) {
-                        wait(NULL);
-                        active_children--;
-                    }
-                }
-            }
-
-            closedir(dir);
-
-            // Espera por filhos restantes e processa saída
-            for (int i = 0; i < file_count; i++) {
-                char output[256] = {0};
-                ssize_t n = read(pipefds[i][0], output, sizeof(output) - 1);
-                close(pipefds[i][0]);
-
-                waitpid(pids[i], NULL, 0);
-
-                if (n > 0) {
-                    output[n] = '\0';
-                    char *filename = strrchr(output, '/');
-                    filename = filename ? filename + 1 : output;
-
-                    char nome_base[256];
-                    strncpy(nome_base, filename, sizeof(nome_base));
-                    nome_base[sizeof(nome_base) - 1] = '\0';
-                    char *dot = strrchr(nome_base, '.');
-                    if (dot) *dot = '\0';
-
-                    DOC doc = tabela_get_by_filename(nome_base);
-                    if (doc != NULL) {
-                        char id_str[20];
-                        snprintf(id_str, sizeof(id_str), "%d", get_id(doc));
-                        if (ids[0] != '\0') strcat(ids, " ");
-                        strcat(ids, id_str);
-                    }
-                }
-            }
-
-            // Envia resposta ao cliente
-            char fifoname[100];
-            snprintf(fifoname, sizeof(fifoname), "pipes/%s", h.pid);
-            int fd_write = open(fifoname, O_WRONLY);
-            if (fd_write != -1) {
-                write(fd_write, ids, strlen(ids) + 1);
-                close(fd_write);
-            } else {
-                perror("Erro ao abrir FIFO do cliente");
-            }
-
-            break;
-
-            }
+            
             case CMD_F: {
                 running = 0;
-                
+                printf("Servidor a terminar...\n");
+                fflush(stdout);
+                unlink("pipes/pipe");
                 break;
             }
 
             default:
                 break;
         }
-
-        free(buffer);
+        if (buffer) free(buffer);
     }
-    unlink("pipes/pipe");
+
     tabela_destroy();
+
     return 0;
 }
 

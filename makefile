@@ -8,20 +8,19 @@ UTILS_DIR = utils
 
 OBJS_COMMON = obj/documento.o obj/utils.o obj/tabela.o
 
+
 .PHONY: all folders clean dserver dclient
 
-all: folders dserver dclient
+all: folders bin/dserver bin/dclient
 
 folders:
 	@mkdir -p src include obj tmp bin
 
-dserver: dserver
-dclient: dclient
 
-dserver: obj/dserver.o $(OBJS_COMMON)
+bin/dserver: obj/dserver.o $(OBJS_COMMON)
 	$(CC) $(LDFLAGS) $^ -o $@
 
-dclient: obj/dcliente.o $(OBJS_COMMON)
+bin/dclient: obj/dcliente.o $(OBJS_COMMON)
 	$(CC) $(LDFLAGS) $^ -o $@
 
 obj/dserver.o: $(SRC_DIR)/dserver.c
@@ -43,5 +42,4 @@ clean:
 	rm -f obj/* tmp/* 
 	rmdir obj/ tmp/ 
 	rm -rf bin/*
-	rm dserver
-	rm dclient
+	
