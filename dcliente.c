@@ -10,9 +10,7 @@
 #include "mensagem.h"
 #include "utils/utils.h"
 
-
 int main (int argc, char* argv[]){
-    
     int fd_write;
     pid_t pid = getpid();
     char pid_str[20];
@@ -24,9 +22,9 @@ int main (int argc, char* argv[]){
     }
 
     char fifoname[100];
-    snprintf(fifoname, sizeof(fifoname), "pipes/%s",pid_str);
+    snprintf(fifoname, sizeof(fifoname), "pipes/%s", pid_str);
     if (mkfifo(fifoname, 0666) == -1 && errno != EEXIST) {
-        perror("Erro ao criar FIFO");
+        perror("Erro ao criar FIFO cliente");
         return 1;
     }
 
@@ -38,57 +36,51 @@ int main (int argc, char* argv[]){
 
     Comando cmd = comando(argv[1]);
 
-    switch (cmd)
-    {
-    case CMD_A:{
-        char buffer[512];
-        snprintf(buffer, sizeof(buffer), "%s|%s|%s|%s",
-                 argv[2], argv[3], argv[4], argv[5]);
+    switch (cmd) {
+        case CMD_A: {
+            char buffer[512];
+            snprintf(buffer, sizeof(buffer), "%s|%s|%s|%s",
+                     argv[2], argv[3], argv[4], argv[5]);
 
-        HEADER h;
+            HEADER h;
+            h.tipo = CMD_A;
+            h.data_size = strlen(buffer) + 1;
+            snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
 
-        h.tipo = CMD_A;
-        h.data_size = strlen(buffer) + 1;
-        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
-        write(fd_write, &h, sizeof(HEADER));
-        write(fd_write, buffer, h.data_size);
+            write(fd_write, &h, sizeof(HEADER));
+            write(fd_write, buffer, h.data_size);
+            close(fd_write);
 
-        close(fd_write);
+            DOC doc = create_doc();
+            int fd_read = open(fifoname, O_RDONLY);
+            if (fd_read < 0) {
+                perror("Erro a abrir pipe leitura");
+                return 1;
+            }
+            if (read(fd_read, doc, size()) < 0) {
+                perror("Erro ao ler resposta do servidor");
+            }
 
-        DOC doc = create_doc();
-        int fd_read = open(fifoname, O_RDONLY);
-        if(fd_read < 0){
-            perror("Erro a abrir pipe leitura");
-            return 1;
+            printf("Document %d indexed\n", get_id(doc));
+
+            close(fd_read);
+            free_doc(doc);
+            break;
         }
-        if(read(fd_read, doc, size()) < 0){
-            perror("Exato");
-        }
 
-        printf("Titulo: %s\n", get_titulo(doc));
-        printf("Autor: %s\n", get_autores(doc));
-        printf("Ano: %s\n", get_ano(doc));
-        printf("Path: %s\n", get_path(doc));
-        printf("Id: %d\n", get_id(doc));
-
-        close(fd_read);
-        break;
-    }
-
-    case CMD_C: {
+        case CMD_C: {
             if (argc < 3) {
                 fprintf(stderr, "Uso: %s -c <id>\n", argv[0]);
                 return 1;
             }
 
             HEADER h;
-
             h.tipo = CMD_C;
             h.data_size = strlen(argv[2]) + 1;
             snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
+
             write(fd_write, &h, sizeof(HEADER));
             write(fd_write, argv[2], h.data_size);
-
             close(fd_write);
 
             int fd_read = open(fifoname, O_RDONLY);
@@ -102,128 +94,115 @@ int main (int argc, char* argv[]){
                 perror("Erro ao ler resposta do servidor");
             }
 
-            if (get_id(doc) == -1){
-                printf ("Documento nao existe\n");
+            if (get_id(doc) == -1) {
+                printf("Document not found\n");
+            } else {
+                printf("Title: %s\n", get_titulo(doc));
+                printf("Authors: %s\n", get_autores(doc));
+                printf("Year: %s\n", get_ano(doc));
+                printf("Path: %s\n", get_path(doc));
             }
-            else {
-            printf("Titulo: %s\n", get_titulo(doc));
-            printf("Autor: %s\n", get_autores(doc));
-            printf("Ano: %s\n", get_ano(doc));
-            printf("Path: %s\n", get_path(doc));
-            printf("Id: %d\n", get_id(doc));
-            }
-            
+
             close(fd_read);
             free_doc(doc);
             break;
         }
-    
-    case CMD_D: {
+
+        case CMD_D: {
             if (argc < 3) {
                 fprintf(stderr, "Uso: %s -d <id>\n", argv[0]);
                 return 1;
             }
-            HEADER h;
 
+            HEADER h;
             h.tipo = CMD_D;
             h.data_size = strlen(argv[2]) + 1;
             snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
+
             write(fd_write, &h, sizeof(HEADER));
             write(fd_write, argv[2], h.data_size);
-
             close(fd_write);
+
+            printf("Index entry %s deleted\n", argv[2]);
             break;
         }
 
-    case CMD_L:{
-        HEADER h;
-        char buffer[512];
-        snprintf(buffer, sizeof(buffer), "%s|%s", argv[2], argv[3]);
-        h.tipo = CMD_L;
-        h.data_size = strlen(buffer) + 1;
-        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
-        write(fd_write, &h, sizeof(HEADER));
-        write(fd_write, buffer, h.data_size);
+        case CMD_L: {
+            HEADER h;
+            char buffer[512];
+            snprintf(buffer, sizeof(buffer), "%s|%s", argv[2], argv[3]);
 
-        close (fd_write);
+            h.tipo = CMD_L;
+            h.data_size = strlen(buffer) + 1;
+            snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
 
-        int fd_read = open (fifoname, O_RDONLY);
+            write(fd_write, &h, sizeof(HEADER));
+            write(fd_write, buffer, h.data_size);
+            close(fd_write);
 
-        char buffer2[32];
-        read(fd_read,buffer2, sizeof(buffer2));
+            int fd_read = open(fifoname, O_RDONLY);
+            char buffer2[32];
+            read(fd_read, buffer2, sizeof(buffer2));
+            printf("Número de linhas com a palavra %s: %s\n", argv[3], buffer2);
 
-        printf ("Número de linhas com a palavra %s: %s\n", argv[3], buffer2);
-
-        close (fd_read);
-
-        break;
-    }
-    case CMD_S: {
-        if (argc < 3) {
-            fprintf(stderr, "Uso: %s -s <keyword>\n", argv[0]);
-            return 1;
+            close(fd_read);
+            break;
         }
 
-        char fifo_cliente[100];
-        snprintf(fifo_cliente, sizeof(fifo_cliente), "pipes/%s", pid_str);
-        mkfifo(fifo_cliente, 0666);
+        case CMD_S: {
+            HEADER h;
+            h.tipo = CMD_S;
+            snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
 
-        // Construir o HEADER corretamente
-        HEADER h;
-        h.tipo = CMD_S;
-        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
-        
-        char dados[128];
-        if (argc == 4)
-            snprintf(dados, sizeof(dados), "%s|%s", argv[2], argv[3]);
-        else
-            snprintf(dados, sizeof(dados), "%s", argv[2]);
+            char dados[128];
+            if (argc == 4)
+                snprintf(dados, sizeof(dados), "%s|%s", argv[2], argv[3]);
+            else
+                snprintf(dados, sizeof(dados), "%s", argv[2]);
 
-        h.data_size = strlen(dados) + 1;
+            h.data_size = strlen(dados) + 1;
+            write(fd_write, &h, sizeof(HEADER));
+            write(fd_write, dados, h.data_size);
+            close(fd_write);
 
-        write(fd_write, &h, sizeof(HEADER));
-        write(fd_write, dados, h.data_size); // Envia os dados corretamente
-        close(fd_write);
+            int fd_read = open(fifoname, O_RDONLY);
+            if (fd_read < 0) {
+                perror("Erro ao abrir FIFO do cliente para leitura");
+                unlink(fifoname);
+                return 1;
+            }
 
-        // Abrir FIFO do cliente para receber resposta
-        int fd_read = open(fifo_cliente, O_RDONLY);
-        if (fd_read < 0) {
-            perror("Erro ao abrir FIFO do cliente para leitura");
-            unlink(fifo_cliente);
-            return 1;
+            printf("[");
+            char buffer[512];
+            int lidos;
+            while ((lidos = read(fd_read, buffer, 511)) > 0) {
+                buffer[lidos] = '\0';
+                printf("%s", buffer);
+            }
+            printf("]\n");
+
+            close(fd_read);
+            break;
         }
-        printf ("[");
-        char buffer[512];
-        int lidos;
-        while ((lidos = read(fd_read, buffer, 511)) > 0){
-            buffer[lidos] = '\0';
-            printf ("%s", buffer);
+
+        case CMD_F: {
+            HEADER h;
+            h.tipo = CMD_F;
+            h.data_size = 0;
+            snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
+
+            write(fd_write, &h, sizeof(HEADER));
+            close(fd_write);
+
+            printf("Server is shutting down\n");
+            break;
         }
-        printf ("]\n");
 
-
-        close(fd_read);
-        unlink(fifo_cliente);
-        break;
-    }
-
-
-    case CMD_F:{
-        HEADER h;
-
-        h.tipo = CMD_F;
-        h.data_size = 0;
-        snprintf(h.pid, sizeof(h.pid), "%s", pid_str);
-        write(fd_write, &h, sizeof(HEADER));
-        break;
-    }
-    
-    default:
-        break;
+        default:
+            fprintf(stderr, "Comando não reconhecido.\n");
+            break;
     }
 
     unlink(fifoname);
-    
-    
-    return 1;
+    return 0;
 }

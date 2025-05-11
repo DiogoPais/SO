@@ -12,6 +12,7 @@ static GHashTable* posicoes = NULL;
 static GList* ordem = NULL;
 static int tamanho;
 static int tamanho_atual;
+static int next_id = 1; // 🔧 contador de IDs adicionei isto para contabilizar os id 
 
 void doc_serialize(DOC doc, int fd) {
     write(fd, doc, size());
@@ -126,8 +127,9 @@ void tabela_destroy() {
     ordem = NULL;
 }
 
-int tabela_add(DOC doc) {
-    int id = get_id(doc);
+int tabela_add(DOC doc) {  //MUDEI TAMBÈM AQUI
+    int id = next_id++;          // 🔧 gerar ID sequencial
+    set_id(doc, id);             // 🔧 atribuir ID ao documento
     gpointer key = GINT_TO_POINTER(id);
 
     // Se já existir o documento com este id, remove primeiro
@@ -166,7 +168,8 @@ int tabela_add(DOC doc) {
 
 
 DOC tabela_get(int id) {
-    DOC original = (DOC)g_hash_table_lookup(bd, &id);
+    gpointer key = GINT_TO_POINTER(id); //troquei isto
+    DOC original = (DOC)g_hash_table_lookup(bd, key); //troquei isto
     if (original) return clone(original);
 
     int fd = open("memoria.bin", O_RDONLY);
@@ -202,7 +205,8 @@ DOC tabela_get(int id) {
 
 int tabela_remove(int id) {
     int removido_mem = remover_de_memoria(id);
-    int removido_cache = g_hash_table_remove(bd, &id);
+    gpointer key = GINT_TO_POINTER(id);
+    int removido_cache = g_hash_table_remove(bd, key);
     if (removido_cache) tamanho_atual--;
     return removido_mem || removido_cache;
 }

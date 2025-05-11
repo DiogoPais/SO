@@ -59,6 +59,7 @@ int main (int argc, char** argv){
                 fields[3] = strdup(full_path);
                 DOC doc = construir_doc(fields);
                 int id = tabela_add(doc);
+                set_id(doc, id);  // 🔧 Isto faz com que o cliente receba o ID correto
 
                 int fd_write = open(fifoname, O_WRONLY);
                 write(fd_write, doc, size());
