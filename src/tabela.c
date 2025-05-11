@@ -1,5 +1,5 @@
-#include "tabela.h"
-#include "documento.h"
+#include "../include/tabela.h"
+#include "../include/documento.h"
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -12,7 +12,7 @@ static GHashTable* posicoes = NULL;
 static GList* ordem = NULL;
 static int tamanho;
 static int tamanho_atual;
-static int next_id = 1; // 🔧 contador de IDs adicionei isto para contabilizar os id 
+static int next_id = 1; 
 
 void doc_serialize(DOC doc, int fd) {
     write(fd, doc, size());
@@ -211,55 +211,6 @@ int tabela_remove(int id) {
     return removido_mem || removido_cache;
 }
 
-DOC tabela_get_by_filename(const char* filename) {
-    GList* values = g_hash_table_get_values(bd);
-    for (GList* l = values; l != NULL; l = l->next) {
-        DOC doc = (DOC)l->data;
-        const char* path = get_path(doc);
-
-        if (path != NULL) {
-            const char* file = strrchr(path, '/');
-            file = file ? file + 1 : path;
-
-            char* dot = strchr(file, '.');
-            if (dot) {
-                size_t len = dot - file;
-                if (strncmp(file, filename, len) == 0 && filename[len] == '\0') {
-                    g_list_free(values);
-                    return clone(doc);
-                }
-            }
-        }
-    }
-    g_list_free(values);
-
-    int fd = open("memoria.bin", O_RDONLY);
-    if (fd == -1) return NULL;
-
-    DOC found = NULL;
-    while (1) {
-        DOC temp = doc_deserialize(fd);
-        if (!temp) break;
-
-        const char* path = get_path(temp);
-        const char* file = strrchr(path, '/');
-        file = file ? file + 1 : path;
-
-        char* dot = strchr(file, '.');
-        if (dot) {
-            size_t len = dot - file;
-            if (strncmp(file, filename, len) == 0 && filename[len] == '\0') {
-                found = temp;
-                break;
-            }
-        }
-
-        free_doc(temp);
-    }
-
-    close(fd);
-    return found;
-}
 
 DOC* tabela_iter(size_t* count) {
     if (!bd) {

@@ -6,9 +6,9 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <sys/types.h>
-#include "documento.h"
-#include "mensagem.h"
-#include "tabela.h"
+#include "../include/documento.h"
+#include "../include/mensagem.h"
+#include "../include/tabela.h"
 
 int main (int argc, char** argv){
     int running = 1;
@@ -59,7 +59,7 @@ int main (int argc, char** argv){
                 fields[3] = strdup(full_path);
                 DOC doc = construir_doc(fields);
                 int id = tabela_add(doc);
-                set_id(doc, id);  // 🔧 Isto faz com que o cliente receba o ID correto
+                set_id(doc, id);  
 
                 int fd_write = open(fifoname, O_WRONLY);
                 write(fd_write, doc, size());
@@ -103,11 +103,8 @@ int main (int argc, char** argv){
 
             case CMD_D:{
                 int id = atoi(buffer);
-                int i = tabela_remove(id);
-                if (i == 1){
-                    printf ("REMOVEU\n");
-                    fflush(stdout);
-                }
+                tabela_remove(id);
+                
                 break;
             }
 

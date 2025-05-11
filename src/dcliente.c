@@ -6,9 +6,9 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <errno.h>
-#include "documento.h"
-#include "mensagem.h"
-#include "utils/utils.h"
+#include "../include/documento.h"
+#include "../include/mensagem.h"
+#include "../include/utils.h"
 
 int main (int argc, char* argv[]){
     int fd_write;
@@ -70,7 +70,7 @@ int main (int argc, char* argv[]){
 
         case CMD_C: {
             if (argc < 3) {
-                fprintf(stderr, "Uso: %s -c <id>\n", argv[0]);
+                perror("Uso: -c <id>\n");
                 return 1;
             }
 
@@ -110,7 +110,7 @@ int main (int argc, char* argv[]){
 
         case CMD_D: {
             if (argc < 3) {
-                fprintf(stderr, "Uso: %s -d <id>\n", argv[0]);
+                perror("Uso: -d <id>\n");
                 return 1;
             }
 

@@ -3,8 +3,10 @@ CFLAGS = -Wall -g -Iinclude $(shell pkg-config --cflags glib-2.0)
 LDFLAGS = $(shell pkg-config --libs glib-2.0)
 
 
-SRC_DIR = .
-UTILS_DIR = utils
+SRC_DIR = src
+INC_DIR = include
+OBJ_DIR = obj
+UTILS_DIR = src
 
 OBJS_COMMON = obj/documento.o obj/utils.o obj/tabela.o
 
@@ -14,7 +16,7 @@ OBJS_COMMON = obj/documento.o obj/utils.o obj/tabela.o
 all: folders bin/dserver bin/dclient
 
 folders:
-	@mkdir -p src include obj tmp bin
+	@mkdir -p src include obj pipes bin
 
 
 bin/dserver: obj/dserver.o $(OBJS_COMMON)
@@ -39,7 +41,8 @@ obj/tabela.o: $(SRC_DIR)/tabela.c
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f obj/* tmp/* 
-	rmdir obj/ tmp/ 
+	rm -f obj/* pipes/* 
+	rmdir obj/ pipes/ 
 	rm -rf bin/*
-	
+	rmdir bin/
+	rm memoria.bin

@@ -2,8 +2,8 @@
 #include <string.h>
 #include <stdio.h>
 #include <unistd.h>
-#include "documento.h"
-#include "utils/utils.h"
+#include "../include/documento.h"
+#include "../include/utils.h"
 
 struct doc {
     int id;
@@ -89,9 +89,6 @@ DOC construir_doc (char** fields){
     set_ano(doc, fields[2]);
     set_path(doc, fields[3]);
     
-    int id = generate_document_id(fields[0], fields[1], fields[2], fields[3]);
-
-    set_id(doc, id);
 
     return doc;
 }
